@@ -47,3 +47,5 @@ src/app/models/Plan.ts
 
 # Config de permisos de Claude Code, es por maquina/usuario, no de el proyecto
 .claude/settings.local.json
+.vercel
+.env*

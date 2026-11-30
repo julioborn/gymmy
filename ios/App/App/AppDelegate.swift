@@ -162,16 +162,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Categoria "playback": el audio de la webview (beeps del timer, etc.)
-        // suena igual que la musica/videos aunque el celular este en silencio,
-        // igual que hacen apps como YouTube o Instagram.
+    // Categoria "playback" + mixWithOthers: el audio de la webview (beeps del
+    // timer, etc.) suena igual que la musica/videos aunque el celular este en
+    // silencio (como YouTube o Instagram), y sin cortar musica de otra app
+    // (Spotify, Musica) que ya este sonando. La reafirmamos no solo al
+    // arrancar sino cada vez que la app vuelve a primer plano, porque
+    // WKWebView puede reconfigurar la sesion de audio compartida mientras la
+    // app estuvo en segundo plano (p.ej. si el usuario abrio Spotify en el
+    // medio), y sin esto el beep siguiente puede pisar la musica en vez de
+    // mezclarse con ella.
+    private func configureAudioSession() {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
         } catch {
             print("No se pudo configurar la sesion de audio: \(error)")
         }
+    }
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        configureAudioSession()
         return true
     }
 
@@ -191,6 +201,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        configureAudioSession()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
