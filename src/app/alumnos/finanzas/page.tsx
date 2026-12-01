@@ -6,10 +6,14 @@ import { useRouter } from 'next/navigation';
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { motion, animate } from 'framer-motion';
-import { Wallet, TrendingDown, Scale, Banknote, Landmark, Plus } from 'lucide-react';
+import { Wallet, TrendingDown, Scale, Banknote, Landmark, Plus, FileSpreadsheet, FileText } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { swalBase, swalDanger, swalNotify } from '@/utils/swalConfig';
 import { FaEdit, FaTrashAlt } from 'react-icons/fa';
+import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
+import { autoTable } from 'jspdf-autotable';
+import { expandirPagosMixtos } from '@/lib/pagos';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -551,6 +555,74 @@ const ControlFinanciero = () => {
     const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
     const resultado = totalIngresosCombinados - totalGastos;
 
+    // ── Balance de pagos del período elegido (año + mes, o año completo con "Todos") ──
+    const construirReporteMensual = () => {
+        type FilaReporte = { apellido: string; nombre: string; fecha: string; metodo: string; monto: number };
+        const filas: FilaReporte[] = [];
+        alumnos.forEach((alumno) => {
+            alumno.pagos.forEach((pago) => {
+                const fechaPago = new Date(pago.fechaPago);
+                if (fechaPago.getFullYear() !== selectedYear) return;
+                if (selectedMonth !== -1 && fechaPago.getMonth() !== selectedMonth) return;
+                expandirPagosMixtos([pago]).forEach((parte) => {
+                    filas.push({
+                        apellido: alumno.apellido || '',
+                        nombre: alumno.nombre || '',
+                        fecha: new Date(parte.fechaPago).toLocaleDateString('es-AR'),
+                        metodo: parte.metodoPago === 'efectivo' ? 'Efectivo' : parte.metodoPago === 'transferencia' ? 'Transferencia' : parte.metodoPago === 'mercadopago' ? 'MercadoPago' : (parte.metodoPago || '-'),
+                        monto: parte.tarifa ?? 0,
+                    });
+                });
+            });
+        });
+        filas.sort((a, b) => a.apellido.localeCompare(b.apellido, 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+        const total = filas.reduce((sum, f) => sum + f.monto, 0);
+        const mesLabel = selectedMonth === -1 ? `Año ${selectedYear}` : `${meses[selectedMonth]} ${selectedYear}`;
+        return { filas, total, mesLabel };
+    };
+
+    const handleExportExcel = () => {
+        const { filas, total, mesLabel } = construirReporteMensual();
+        if (!filas.length) {
+            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin pagos para exportar', text: `No hay pagos registrados en ${mesLabel}.` });
+            return;
+        }
+        const data = filas.map((f) => ({
+            'Apellido': f.apellido,
+            'Nombre': f.nombre,
+            'Fecha de pago': f.fecha,
+            'Método de pago': f.metodo,
+            'Monto': f.monto,
+        }));
+        const worksheet = XLSX.utils.json_to_sheet(data);
+        worksheet['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 14 }, { wch: 16 }, { wch: 12 }];
+        XLSX.utils.sheet_add_aoa(worksheet, [['', '', '', 'Total', total]], { origin: -1 });
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, mesLabel.slice(0, 31));
+        XLSX.writeFile(workbook, `Balance_${mesLabel.replace(' ', '_')}.xlsx`);
+    };
+
+    const handleExportPDF = () => {
+        const { filas, total, mesLabel } = construirReporteMensual();
+        if (!filas.length) {
+            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin pagos para exportar', text: `No hay pagos registrados en ${mesLabel}.` });
+            return;
+        }
+        const doc = new jsPDF();
+        doc.setFontSize(14);
+        doc.text(`Balance de pagos - ${mesLabel}`, 14, 16);
+        autoTable(doc, {
+            startY: 22,
+            head: [['Apellido', 'Nombre', 'Fecha de pago', 'Método de pago', 'Monto']],
+            body: filas.map((f) => [f.apellido, f.nombre, f.fecha, f.metodo, `$${f.monto.toLocaleString('es-AR')}`]),
+            foot: [['', '', '', 'Total', `$${total.toLocaleString('es-AR')}`]],
+            styles: { fontSize: 9 },
+            headStyles: { fillColor: [16, 24, 39] },
+            footStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
+        });
+        doc.save(`Balance_${mesLabel.replace(' ', '_')}.pdf`);
+    };
+
     const chevronSvg = (
         <svg className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-white/40 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -606,6 +678,14 @@ const ControlFinanciero = () => {
                                     </select>
                                     {chevronSvg}
                                 </div>
+                                <button onClick={handleExportExcel} title="Descargar balance en Excel"
+                                    className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 active:scale-95 text-white/80 text-xs font-semibold rounded-xl px-3 py-1.5 transition">
+                                    <FileSpreadsheet size={13} /> Excel
+                                </button>
+                                <button onClick={handleExportPDF} title="Descargar balance en PDF"
+                                    className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 active:scale-95 text-white/80 text-xs font-semibold rounded-xl px-3 py-1.5 transition">
+                                    <FileText size={13} /> PDF
+                                </button>
                             </div>
                         </div>
                     </div>
