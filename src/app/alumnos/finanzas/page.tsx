@@ -10,7 +10,7 @@ import { Wallet, TrendingDown, Scale, Banknote, Landmark, Plus, FileSpreadsheet,
 import Swal from 'sweetalert2';
 import { swalBase, swalDanger, swalNotify } from '@/utils/swalConfig';
 import { FaEdit, FaTrashAlt } from 'react-icons/fa';
-import * as XLSX from 'xlsx';
+import * as XLSX from 'xlsx-js-style';
 import jsPDF from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { expandirPagosMixtos } from '@/lib/pagos';
@@ -80,6 +80,7 @@ type Alumno = {
     apellido: string;
     pagos: Pago[];
     asistencia: Asistencia[];
+    exentoCuota?: boolean;
 };
 
 type Gasto = {
@@ -122,6 +123,8 @@ const ControlFinanciero = () => {
     const [totalIngresosAdicionales, setTotalIngresosAdicionales] = useState<number>(0);
     const [acento, setAcento] = useState('#10b981');
     const [acento2, setAcento2] = useState('#f97316');
+    const [gymNombre, setGymNombre] = useState('Gimnasio');
+    const [gymLogoUrl, setGymLogoUrl] = useState<string | null>(null);
 
     useEffect(() => {
         if (status !== 'loading' && !['dueño', 'admin'].includes(session?.user?.role ?? '')) {
@@ -135,6 +138,8 @@ const ControlFinanciero = () => {
             .then(d => {
                 if (d?.temaAcento) setAcento(d.temaAcento);
                 if (d?.temaAcento2) setAcento2(d.temaAcento2);
+                if (d?.nombre) setGymNombre(d.nombre);
+                if (d?.logoUrl) setGymLogoUrl(d.logoUrl);
             })
             .catch(() => {});
     }, []);
@@ -556,24 +561,40 @@ const ControlFinanciero = () => {
     const resultado = totalIngresosCombinados - totalGastos;
 
     // ── Balance de pagos del período elegido (año + mes, o año completo con "Todos") ──
+    // Incluye tambien a los alumnos sin pago registrado ese período (menos los exentos),
+    // marcados con estado "sinPago" para resaltarlos en rojo sutil en los exports.
+    type FilaReporte = { apellido: string; nombre: string; fecha: string; metodo: string; monto: number; estado: 'pagado' | 'sinPago' };
     const construirReporteMensual = () => {
-        type FilaReporte = { apellido: string; nombre: string; fecha: string; metodo: string; monto: number };
         const filas: FilaReporte[] = [];
         alumnos.forEach((alumno) => {
-            alumno.pagos.forEach((pago) => {
+            const pagosDelPeriodo = alumno.pagos.filter((pago) => {
                 const fechaPago = new Date(pago.fechaPago);
-                if (fechaPago.getFullYear() !== selectedYear) return;
-                if (selectedMonth !== -1 && fechaPago.getMonth() !== selectedMonth) return;
-                expandirPagosMixtos([pago]).forEach((parte) => {
-                    filas.push({
-                        apellido: alumno.apellido || '',
-                        nombre: alumno.nombre || '',
-                        fecha: new Date(parte.fechaPago).toLocaleDateString('es-AR'),
-                        metodo: parte.metodoPago === 'efectivo' ? 'Efectivo' : parte.metodoPago === 'transferencia' ? 'Transferencia' : parte.metodoPago === 'mercadopago' ? 'MercadoPago' : (parte.metodoPago || '-'),
-                        monto: parte.tarifa ?? 0,
+                if (fechaPago.getFullYear() !== selectedYear) return false;
+                return selectedMonth === -1 || fechaPago.getMonth() === selectedMonth;
+            });
+            if (pagosDelPeriodo.length) {
+                pagosDelPeriodo.forEach((pago) => {
+                    expandirPagosMixtos([pago]).forEach((parte) => {
+                        filas.push({
+                            apellido: alumno.apellido || '',
+                            nombre: alumno.nombre || '',
+                            fecha: new Date(parte.fechaPago).toLocaleDateString('es-AR'),
+                            metodo: parte.metodoPago === 'efectivo' ? 'Efectivo' : parte.metodoPago === 'transferencia' ? 'Transferencia' : parte.metodoPago === 'mercadopago' ? 'MercadoPago' : (parte.metodoPago || '-'),
+                            monto: parte.tarifa ?? 0,
+                            estado: 'pagado',
+                        });
                     });
                 });
-            });
+            } else if (!alumno.exentoCuota) {
+                filas.push({
+                    apellido: alumno.apellido || '',
+                    nombre: alumno.nombre || '',
+                    fecha: '-',
+                    metodo: '-',
+                    monto: 0,
+                    estado: 'sinPago',
+                });
+            }
         });
         filas.sort((a, b) => a.apellido.localeCompare(b.apellido, 'es') || a.nombre.localeCompare(b.nombre, 'es'));
         const total = filas.reduce((sum, f) => sum + f.monto, 0);
@@ -581,44 +602,136 @@ const ControlFinanciero = () => {
         return { filas, total, mesLabel };
     };
 
+    // Convierte una URL de imagen a dataURL (base64) para poder embeberla en el PDF.
+    // Si falla (CORS, logo no configurado, etc.) devuelve null y seguimos sin logo.
+    const cargarImagenComoDataURL = (url: string): Promise<string | null> => {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) return resolve(null);
+                    ctx.drawImage(img, 0, 0);
+                    resolve(canvas.toDataURL('image/png'));
+                } catch {
+                    resolve(null);
+                }
+            };
+            img.onerror = () => resolve(null);
+            img.src = url;
+        });
+    };
+
+    const COLOR_SIN_PAGO_BG = 'FDE2E2'; // rojo sutil
+    const COLOR_SIN_PAGO_TEXT = '991B1B';
+
     const handleExportExcel = () => {
         const { filas, total, mesLabel } = construirReporteMensual();
         if (!filas.length) {
-            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin pagos para exportar', text: `No hay pagos registrados en ${mesLabel}.` });
+            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin alumnos para exportar', text: `No hay alumnos registrados.` });
             return;
         }
-        const data = filas.map((f) => ({
-            'Apellido': f.apellido,
-            'Nombre': f.nombre,
-            'Fecha de pago': f.fecha,
-            'Método de pago': f.metodo,
-            'Monto': f.monto,
-        }));
-        const worksheet = XLSX.utils.json_to_sheet(data);
-        worksheet['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 14 }, { wch: 16 }, { wch: 12 }];
-        XLSX.utils.sheet_add_aoa(worksheet, [['', '', '', 'Total', total]], { origin: -1 });
+        const verde = acento.replace('#', '').toUpperCase();
+        const headers = ['Apellido', 'Nombre', 'Fecha de pago', 'Método de pago', 'Monto'];
+        const aoa: any[][] = [
+            [gymNombre],
+            [`Balance de pagos - ${mesLabel}`],
+            [],
+            headers,
+            ...filas.map((f) => [f.apellido, f.nombre, f.fecha, f.metodo, f.estado === 'pagado' ? f.monto : '']),
+            [],
+            ['', '', '', 'Total', total],
+        ];
+        const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+        worksheet['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 14 }, { wch: 20 }, { wch: 12 }];
+        worksheet['!merges'] = [
+            { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+            { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+        ];
+
+        const styleCell = (addr: string, style: any) => {
+            if (!worksheet[addr]) worksheet[addr] = { t: 's', v: '' };
+            worksheet[addr].s = style;
+        };
+
+        styleCell('A1', { font: { bold: true, sz: 16, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: verde } }, alignment: { horizontal: 'center', vertical: 'center' } });
+        styleCell('A2', { font: { bold: true, sz: 11, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: verde } }, alignment: { horizontal: 'center', vertical: 'center' } });
+
+        const headerRow = 3; // 0-indexed: fila 4
+        headers.forEach((_, col) => {
+            const addr = XLSX.utils.encode_cell({ r: headerRow, c: col });
+            styleCell(addr, { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: verde } }, alignment: { horizontal: col === 4 ? 'right' : 'left' } });
+        });
+
+        filas.forEach((f, i) => {
+            const row = headerRow + 1 + i;
+            if (f.estado !== 'sinPago') return;
+            for (let col = 0; col < 5; col++) {
+                const addr = XLSX.utils.encode_cell({ r: row, c: col });
+                styleCell(addr, { fill: { fgColor: { rgb: COLOR_SIN_PAGO_BG } }, font: { color: { rgb: COLOR_SIN_PAGO_TEXT } } });
+            }
+            const addrMetodo = XLSX.utils.encode_cell({ r: row, c: 3 });
+            worksheet[addrMetodo].v = 'Sin pago registrado';
+        });
+
+        const totalRow = headerRow + 1 + filas.length + 1;
+        styleCell(XLSX.utils.encode_cell({ r: totalRow, c: 3 }), { font: { bold: true } });
+        styleCell(XLSX.utils.encode_cell({ r: totalRow, c: 4 }), { font: { bold: true } });
+
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, mesLabel.slice(0, 31));
         XLSX.writeFile(workbook, `Balance_${mesLabel.replace(' ', '_')}.xlsx`);
     };
 
-    const handleExportPDF = () => {
+    const handleExportPDF = async () => {
         const { filas, total, mesLabel } = construirReporteMensual();
         if (!filas.length) {
-            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin pagos para exportar', text: `No hay pagos registrados en ${mesLabel}.` });
+            Swal.fire({ ...swalNotify, icon: 'info', title: 'Sin alumnos para exportar', text: `No hay alumnos registrados.` });
             return;
         }
         const doc = new jsPDF();
-        doc.setFontSize(14);
-        doc.text(`Balance de pagos - ${mesLabel}`, 14, 16);
+        const verdeRgb = hexToRgba(acento, 1).match(/\d+/g)!.map(Number).slice(0, 3) as [number, number, number];
+        let startY = 20;
+
+        const logoDataUrl = gymLogoUrl ? await cargarImagenComoDataURL(gymLogoUrl) : null;
+        if (logoDataUrl) {
+            try {
+                doc.addImage(logoDataUrl, 'PNG', 14, 10, 20, 20);
+            } catch { /* logo invalido, seguimos sin el */ }
+        }
+        const textX = logoDataUrl ? 38 : 14;
+        doc.setFontSize(15);
+        doc.setTextColor(...verdeRgb);
+        doc.text(gymNombre, textX, 18);
+        doc.setFontSize(11);
+        doc.setTextColor(80, 80, 80);
+        doc.text(`Balance de pagos - ${mesLabel}`, textX, 25);
+        startY = Math.max(36, logoDataUrl ? 34 : 30);
+
         autoTable(doc, {
-            startY: 22,
+            startY,
             head: [['Apellido', 'Nombre', 'Fecha de pago', 'Método de pago', 'Monto']],
-            body: filas.map((f) => [f.apellido, f.nombre, f.fecha, f.metodo, `$${f.monto.toLocaleString('es-AR')}`]),
+            body: filas.map((f) => [
+                f.apellido,
+                f.nombre,
+                f.fecha,
+                f.estado === 'sinPago' ? 'Sin pago registrado' : f.metodo,
+                f.estado === 'pagado' ? `$${f.monto.toLocaleString('es-AR')}` : '',
+            ]),
             foot: [['', '', '', 'Total', `$${total.toLocaleString('es-AR')}`]],
             styles: { fontSize: 9 },
-            headStyles: { fillColor: [16, 24, 39] },
+            headStyles: { fillColor: verdeRgb, textColor: [255, 255, 255] },
             footStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
+            didParseCell: (data) => {
+                if (data.section === 'body' && filas[data.row.index]?.estado === 'sinPago') {
+                    data.cell.styles.fillColor = [253, 226, 226];
+                    data.cell.styles.textColor = [153, 27, 27];
+                }
+            },
         });
         doc.save(`Balance_${mesLabel.replace(' ', '_')}.pdf`);
     };
