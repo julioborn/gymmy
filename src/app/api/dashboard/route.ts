@@ -33,9 +33,22 @@ export async function GET() {
         Ingreso.find({ gimnasioId, fecha: { $gte: inicioMes, $lte: finMes } }).lean(),
     ]);
 
-    const totalAlumnos = alumnos.length;
+    // "Activo" = asistió en los últimos 30 días, o se registró hace menos de 30 días
+    // (recién llegado, todavía no tuvo chance de faltar). Evita que el total incluya
+    // a todo alumno que alguna vez se anotó, aunque haya dejado de venir hace años.
+    const TREINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
+    const ahora = Date.now();
+    const alumnosActivos = alumnos.filter(a => {
+        const creadoHaceMs = ahora - (a._id as any).getTimestamp().getTime();
+        if (creadoHaceMs <= TREINTA_DIAS_MS) return true;
+        return (a.asistencia as any[] ?? []).some(s =>
+            s.presente && (ahora - new Date(s.fecha).getTime()) <= TREINTA_DIAS_MS
+        );
+    });
 
-    const pagados = alumnos.filter(a =>
+    const totalAlumnos = alumnosActivos.length;
+
+    const pagados = alumnosActivos.filter(a =>
         estaAlDia({ pagos: a.pagos as any[], exentoCuota: a.exentoCuota as boolean | undefined }, mesActual)
     ).length;
 
