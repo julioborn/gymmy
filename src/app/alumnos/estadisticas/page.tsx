@@ -79,6 +79,9 @@ export default function Estadisticas() {
     const [loading, setLoading] = useState(true);
     const [acento, setAcento] = useState('#10b981');
     const [acento2, setAcento2] = useState('#f97316');
+    const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+    const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
+    const [availableYears, setAvailableYears] = useState<number[]>([new Date().getFullYear()]);
 
     useEffect(() => {
         if (status !== 'loading' && !['dueño', 'admin'].includes(session?.user?.role ?? '')) {
@@ -101,14 +104,20 @@ export default function Estadisticas() {
             .then(res => res.json())
             .then(data => {
                 setAlumnos(data);
-                calcularEstadisticas(data);
+                const años = new Set<number>([new Date().getFullYear()]);
+                data.forEach((a: Alumno) => a.asistencia.forEach(s => años.add(new Date(s.fecha).getFullYear())));
+                setAvailableYears(Array.from(años).sort((a, b) => b - a));
             })
             .finally(() => setLoading(false));
     }, []);
 
-    const calcularEstadisticas = (alumnos: Alumno[]) => {
-        const ahora = new Date();
-        const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
+    useEffect(() => {
+        if (alumnos.length) calcularEstadisticas(alumnos, selectedYear, selectedMonth);
+    }, [alumnos, selectedYear, selectedMonth]);
+
+    const calcularEstadisticas = (alumnos: Alumno[], year: number, month: number) => {
+        const inicioMes = new Date(year, month, 1);
+        const finMes = new Date(year, month + 1, 0, 23, 59, 59, 999);
 
         const actividadCount: Record<string, number> = {};
         const diaCount: Record<string, number> = {};
@@ -119,7 +128,7 @@ export default function Estadisticas() {
             alumno.asistencia.forEach(({ fecha, actividad, presente }) => {
                 if (!presente) return;
                 const fechaObj = new Date(fecha);
-                if (fechaObj < inicioMes) return;
+                if (fechaObj < inicioMes || fechaObj > finMes) return;
 
                 actividadCount[actividad] = (actividadCount[actividad] || 0) + 1;
                 alumnosActivosSet.add(alumno._id);
@@ -157,7 +166,14 @@ export default function Estadisticas() {
     };
 
     const actividadLider = [...porActividad].sort((a, b) => b.cantidad - a.cantidad)[0]?.actividad ?? '-';
-    const mesActual = new Date().toLocaleDateString('es-AR', { month: 'long' });
+    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const mesActual = `${meses[selectedMonth]} ${selectedYear}`;
+
+    const chevronSvg = (
+        <svg className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-white/40 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+    );
 
     return (
         <div className="max-w-7xl mx-auto pt-4 pb-12 px-4 lg:px-8 space-y-4">
@@ -169,7 +185,7 @@ export default function Estadisticas() {
                         <div className="absolute inset-0" style={{ backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
                         <div className="pointer-events-none absolute top-0 right-0 w-48 h-48 rounded-full blur-3xl opacity-20" style={{ background: acento }} />
                         <div className="pointer-events-none absolute -bottom-8 -left-4 w-40 h-40 rounded-full blur-3xl opacity-15" style={{ background: acento2 }} />
-                        <div className="relative flex items-center gap-3">
+                        <div className="relative flex items-center gap-3 flex-wrap">
                             <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style={{ background: acento }}>
                                 <TrendingUp size={20} className="text-white" />
                             </div>
@@ -177,10 +193,32 @@ export default function Estadisticas() {
                                 <p className="text-white/40 text-[10px] font-semibold uppercase tracking-widest">Resumen general</p>
                                 <h1 className="text-xl font-bold text-white leading-tight">Estadísticas</h1>
                             </div>
-                            <span className="ml-auto flex items-center gap-1.5 bg-white/10 ring-1 ring-white/10 text-white/80 text-[10px] font-semibold px-2.5 py-1 rounded-full shrink-0">
-                                <Users size={11} />
-                                {alumnos.length}
-                            </span>
+                            <div className="ml-auto flex items-center gap-2 flex-wrap">
+                                <div className="relative">
+                                    <select
+                                        value={selectedYear}
+                                        onChange={(e) => setSelectedYear(Number(e.target.value))}
+                                        className="appearance-none bg-white/10 text-white/80 text-xs font-semibold rounded-xl pl-3 pr-7 py-1.5 focus:outline-none cursor-pointer"
+                                    >
+                                        {availableYears.map((year) => <option key={year} value={year} className="bg-slate-800 text-white">{year}</option>)}
+                                    </select>
+                                    {chevronSvg}
+                                </div>
+                                <div className="relative">
+                                    <select
+                                        value={selectedMonth}
+                                        onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                                        className="appearance-none bg-white/10 text-white/80 text-xs font-semibold rounded-xl pl-3 pr-7 py-1.5 focus:outline-none cursor-pointer"
+                                    >
+                                        {meses.map((m, i) => <option key={i} value={i} className="bg-slate-800 text-white">{m}</option>)}
+                                    </select>
+                                    {chevronSvg}
+                                </div>
+                                <span className="flex items-center gap-1.5 bg-white/10 ring-1 ring-white/10 text-white/80 text-[10px] font-semibold px-2.5 py-1 rounded-full shrink-0">
+                                    <Users size={11} />
+                                    {alumnos.length}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
