@@ -84,7 +84,7 @@ export default function Estadisticas() {
     const [availableYears, setAvailableYears] = useState<number[]>([new Date().getFullYear()]);
 
     useEffect(() => {
-        if (status !== 'loading' && !['dueño', 'admin'].includes(session?.user?.role ?? '')) {
+        if (status !== 'loading' && !['dueño', 'admin', 'recepcion'].includes(session?.user?.role ?? '')) {
             router.push('/');
         }
     }, [session, status, router]);

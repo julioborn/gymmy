@@ -158,7 +158,10 @@ export default function PagosPage() {
                         alumnoId: id,
                         nuevoPago: {
                             mes: `especial-${mesDesde}`,
-                            fechaPago: new Date().toISOString(),
+                            // Antes quedaba siempre "hoy": si se cargaba un pago especial para cubrir
+                            // un mes anterior, Finanzas lo sumaba al mes en que se CARGÓ el pago, no
+                            // al mes que en realidad cubría. Usamos la fecha "Desde" elegida.
+                            fechaPago: new Date(datosEsp.desde + 'T12:00:00').toISOString(),
                             diasMusculacion: datosEsp.dias,
                             tarifa: datosEsp.monto,
                             recargo: 0,

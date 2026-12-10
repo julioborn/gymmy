@@ -71,6 +71,13 @@ function verificarPagoMesActual(pagos: any[], exentoCuota?: boolean): boolean {
     return estaAlDia({ pagos, exentoCuota }, getMesActual(new Date()));
 }
 
+// Igual que verificarPagoMesActual pero para un año/mes elegido (no solo el mes en curso).
+function verificarPagoDeMes(pagos: any[], exentoCuota: boolean | undefined, year: number, month: number): boolean {
+    const mesNombre = new Date(year, month, 1).toLocaleString('es-ES', { month: 'long' }).toLowerCase();
+    const fechaRef = new Date(year, month, 15, 12);
+    return estaAlDia({ pagos, exentoCuota }, mesNombre, fechaRef);
+}
+
 export default function ListaAlumnosPage() {
     const { data: session } = useSession();
     const [alumnos, setAlumnos] = useState<any[]>([]);
@@ -92,6 +99,8 @@ export default function ListaAlumnosPage() {
     const [slotsExpanded, setSlotsExpanded] = useState<Record<string, boolean>>({ mañana: false, siesta: false, tarde: false, noche: false });
     const [dePasoResultados, setDePasoResultados] = useState<any[]>([]);
     const [buscandoDePaso, setBuscandoDePaso] = useState(false);
+    const [statsYear, setStatsYear] = useState<number>(new Date().getFullYear());
+    const [statsMonth, setStatsMonth] = useState<number>(new Date().getMonth());
 
     const fetchAlumnos = async (silent = false) => {
         if (!silent) setIsLoading(true);
@@ -227,13 +236,23 @@ export default function ListaAlumnosPage() {
         }
     };
 
-    // Para los contadores del header (badge total + "pagaron este mes"), no para la lista/busqueda:
-    // un alumno que dejo de venir hace tiempo sigue siendo buscable, pero no cuenta como activo.
-    const ahoraLocal = new Date();
-    const inicioMesLocal = new Date(ahoraLocal.getFullYear(), ahoraLocal.getMonth(), 1);
-    const alumnosActivos = alumnos.filter((a) => esAlumnoActivo(a, inicioMesLocal, ahoraLocal));
-    const alumnosQuePagaron = alumnosActivos.filter((a) => verificarPagoMesActual(a.pagos, a.exentoCuota));
-    const alumnosQueDeben = alumnosActivos.filter((a) => !verificarPagoMesActual(a.pagos, a.exentoCuota));
+    // Para los contadores del header (badge total + "pagaron/deben del mes elegido"), no para la
+    // lista/busqueda: un alumno que dejo de venir hace tiempo sigue siendo buscable, pero no
+    // cuenta como activo. "Activo" = asistencia desde el 1 del mes elegido hasta su fin (o hasta
+    // hoy, si el mes elegido es el actual y todavia no termino).
+    const statsAhora = new Date();
+    const esStatsMesActual = statsYear === statsAhora.getFullYear() && statsMonth === statsAhora.getMonth();
+    const statsInicioMes = new Date(statsYear, statsMonth, 1);
+    const statsFinMes = esStatsMesActual ? statsAhora : new Date(statsYear, statsMonth + 1, 0, 23, 59, 59, 999);
+    const statsAvailableYears = Array.from(new Set([
+        statsAhora.getFullYear(),
+        ...alumnos.flatMap((a: any) => (a.pagos || []).map((p: any) => new Date(p.fechaPago).getFullYear())),
+    ])).sort((a, b) => b - a);
+    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+    const alumnosActivos = alumnos.filter((a) => esAlumnoActivo(a, statsInicioMes, statsFinMes));
+    const alumnosQuePagaron = alumnosActivos.filter((a) => verificarPagoDeMes(a.pagos, a.exentoCuota, statsYear, statsMonth));
+    const alumnosQueDeben = alumnosActivos.filter((a) => !verificarPagoDeMes(a.pagos, a.exentoCuota, statsYear, statsMonth));
 
     const alumnosFiltrados = alumnos
         .filter((alumno) => {
@@ -371,8 +390,9 @@ export default function ListaAlumnosPage() {
         Swal.fire({ ...swalBase, title: titulo, html: itemsHtml, confirmButtonText: 'Cerrar' });
     };
 
-    const handleVerPagaron = () => mostrarListaAlumnos(`Pagaron (${alumnosQuePagaron.length})`, alumnosQuePagaron);
-    const handleVerDeben = () => mostrarListaAlumnos(`Deben (${alumnosQueDeben.length})`, alumnosQueDeben);
+    const statsMesLabel = `${meses[statsMonth]} ${statsYear}`;
+    const handleVerPagaron = () => mostrarListaAlumnos(`Pagaron · ${statsMesLabel} (${alumnosQuePagaron.length})`, alumnosQuePagaron);
+    const handleVerDeben = () => mostrarListaAlumnos(`Deben · ${statsMesLabel} (${alumnosQueDeben.length})`, alumnosQueDeben);
 
 
     // ── Hoy en el gimnasio ──────────────────────────────────────────────────
@@ -505,7 +525,26 @@ export default function ListaAlumnosPage() {
                 </div>
 
                 {!['profesor'].includes(session?.user?.role ?? '') && (
-                    <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+                    <>
+                    <div className="flex items-center justify-end gap-1.5 mt-2.5">
+                        <select
+                            value={statsMonth}
+                            onChange={(e) => setStatsMonth(Number(e.target.value))}
+                            className="appearance-none text-xs font-semibold rounded-xl px-2.5 py-1 focus:outline-none cursor-pointer"
+                            style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: TEXT_SECONDARY }}
+                        >
+                            {meses.map((m, i) => <option key={i} value={i} className="bg-slate-800 text-white">{m}</option>)}
+                        </select>
+                        <select
+                            value={statsYear}
+                            onChange={(e) => setStatsYear(Number(e.target.value))}
+                            className="appearance-none text-xs font-semibold rounded-xl px-2.5 py-1 focus:outline-none cursor-pointer"
+                            style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: TEXT_SECONDARY }}
+                        >
+                            {statsAvailableYears.map((y) => <option key={y} value={y} className="bg-slate-800 text-white">{y}</option>)}
+                        </select>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5 mt-1.5">
                         <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 rounded-2xl border" style={{ background: SURFACE_2, borderColor: BORDER }}>
                             <span className="text-lg font-bold tabular-nums" style={{ color: TEXT_PRIMARY }}>{alumnos.length}</span>
                             <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TEXT_MUTED }}>Total</span>
@@ -527,6 +566,7 @@ export default function ListaAlumnosPage() {
                             <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: `${DANGER}B3` }}>Deben</span>
                         </button>
                     </div>
+                    </>
                 )}
             </div>
 
