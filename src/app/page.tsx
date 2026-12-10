@@ -962,6 +962,11 @@ export default function HomePage() {
                                     <Wallet size={15} className="shrink-0" />
                                     Cierre de caja
                                 </Link>
+                                <Link href="/alumnos/estadisticas"
+                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
+                                    <TrendingUp size={15} className="shrink-0" />
+                                    Estadísticas
+                                </Link>
                             </div>
                         </BlurFade>
                     </div>

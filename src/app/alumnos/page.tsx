@@ -3,7 +3,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePaymentEvents } from '@/hooks/usePaymentEvents';
 import Swal from 'sweetalert2';
-import { Users, UserPlus, DollarSign, Percent, Search, Activity, TrendingUp } from 'lucide-react';
+import { Users, UserPlus, DollarSign, Percent, Search, Activity } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useSession } from 'next-auth/react';
 import { swalBase, swalNotify } from '@/utils/swalConfig';
@@ -470,7 +470,7 @@ export default function ListaAlumnosPage() {
                         </span>
                     )}
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className={`grid gap-2.5 ${session?.user?.role === 'recepcion' ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <button
                         onClick={() => router.push('/alumnos/nuevo')}
                         className="flex items-center justify-center gap-2 px-4 py-4 rounded-2xl border text-sm font-bold transition-all duration-200 active:scale-[0.98] hover:brightness-125"
@@ -479,15 +479,6 @@ export default function ListaAlumnosPage() {
                         <UserPlus size={16} />
                         Registrar
                     </button>
-                    {session?.user?.role === 'recepcion' && (
-                        <button
-                            onClick={() => router.push('/alumnos/estadisticas')}
-                            className="flex items-center justify-center gap-2 px-4 py-4 bg-sky-400/10 border border-sky-400/25 hover:bg-sky-400/15 hover:brightness-125 active:scale-[0.98] text-sky-300 text-sm font-bold rounded-2xl transition-all duration-200"
-                        >
-                            <TrendingUp size={16} />
-                            Estadísticas
-                        </button>
-                    )}
                     {!['profesor', 'recepcion'].includes(session?.user?.role ?? '') && (
                         <>
                             <button className="flex items-center justify-center gap-2 px-4 py-4 bg-amber-400/10 border border-amber-400/25 hover:bg-amber-400/15 hover:brightness-125 active:scale-[0.98] text-amber-300 text-sm font-bold rounded-2xl transition-all duration-200" onClick={handleConfiguracionTarifas}>
