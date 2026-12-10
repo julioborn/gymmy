@@ -7,7 +7,7 @@ import { Users, UserPlus, DollarSign, Percent, Search, Activity } from 'lucide-r
 import * as XLSX from 'xlsx';
 import { useSession } from 'next-auth/react';
 import { swalBase, swalNotify } from '@/utils/swalConfig';
-import { estaAlDia, pagosVigentesDelMes, expandirPagosMixtos, getMesActual } from '@/lib/pagos';
+import { estaAlDia, esAlumnoActivo, pagosVigentesDelMes, expandirPagosMixtos, getMesActual } from '@/lib/pagos';
 
 // Lazy loading de componentes
 const FiltrosAlumnos = React.lazy(() => import('@/components/FiltroAlumnos'));
@@ -227,6 +227,10 @@ export default function ListaAlumnosPage() {
         }
     };
 
+    // Para los contadores del header (badge total + "pagaron este mes"), no para la lista/busqueda:
+    // un alumno que dejo de venir hace tiempo sigue siendo buscable, pero no cuenta como activo.
+    const alumnosActivos = alumnos.filter((a) => esAlumnoActivo(a));
+
     const alumnosFiltrados = alumnos
         .filter((alumno) => {
             const q = normalize(busqueda);
@@ -425,7 +429,7 @@ export default function ListaAlumnosPage() {
                     {!isLoading && (
                         <span className="ml-auto flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full shrink-0" style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: TEXT_PRIMARY }}>
                             <Users size={14} />
-                            {alumnos.length}
+                            {alumnosActivos.length}
                         </span>
                     )}
                 </div>
@@ -442,7 +446,7 @@ export default function ListaAlumnosPage() {
                         <div className="flex flex-col items-center justify-center gap-0.5 px-4 py-3 rounded-2xl border" style={{ background: `${acento}14`, borderColor: `${acento}38` }}>
                             <span className="text-[10px] font-semibold uppercase tracking-wide capitalize" style={{ color: `${acento}B3` }}>{new Date().toLocaleDateString('es-AR', { month: 'long' })}</span>
                             <span className="text-sm font-bold tabular-nums" style={{ color: acento }}>
-                                {alumnos.filter(a => verificarPagoMesActual(a.pagos, a.exentoCuota)).length}/{alumnos.length} alumnos
+                                {alumnosActivos.filter(a => verificarPagoMesActual(a.pagos, a.exentoCuota)).length}/{alumnosActivos.length} alumnos
                             </span>
                         </div>
                     )}

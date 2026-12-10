@@ -4,7 +4,7 @@ import Gasto from '@/models/Gasto';
 import Ingreso from '@/models/Ingreso';
 import { NextResponse } from 'next/server';
 import { requireGymAuth } from '@/lib/requireAuth';
-import { estaAlDia, getMesActual } from '@/lib/pagos';
+import { estaAlDia, esAlumnoActivo, getMesActual } from '@/lib/pagos';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,18 +33,9 @@ export async function GET() {
         Ingreso.find({ gimnasioId, fecha: { $gte: inicioMes, $lte: finMes } }).lean(),
     ]);
 
-    // "Activo" = asistió en los últimos 30 días, o se registró hace menos de 30 días
-    // (recién llegado, todavía no tuvo chance de faltar). Evita que el total incluya
-    // a todo alumno que alguna vez se anotó, aunque haya dejado de venir hace años.
-    const TREINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
-    const ahora = Date.now();
-    const alumnosActivos = alumnos.filter(a => {
-        const creadoHaceMs = ahora - (a._id as any).getTimestamp().getTime();
-        if (creadoHaceMs <= TREINTA_DIAS_MS) return true;
-        return (a.asistencia as any[] ?? []).some(s =>
-            s.presente && (ahora - new Date(s.fecha).getTime()) <= TREINTA_DIAS_MS
-        );
-    });
+    // Evita que el total incluya a todo alumno que alguna vez se anotó,
+    // aunque haya dejado de venir hace años (ver esAlumnoActivo en lib/pagos).
+    const alumnosActivos = alumnos.filter(a => esAlumnoActivo({ _id: String(a._id), asistencia: a.asistencia as any }));
 
     const totalAlumnos = alumnosActivos.length;
 
