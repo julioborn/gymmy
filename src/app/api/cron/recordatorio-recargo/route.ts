@@ -6,6 +6,6 @@ export async function GET(req: Request) {
     if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    await cronRecordatorioRecargo();
-    return NextResponse.json({ ok: true });
+    const resultado = await cronRecordatorioRecargo();
+    return NextResponse.json({ ok: true, resultado });
 }

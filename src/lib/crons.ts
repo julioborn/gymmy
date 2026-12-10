@@ -10,7 +10,7 @@ import { estaAlDia } from './pagos';
 // (montoDiez > 0); si un gym no usa ese recargo, no tiene sentido avisarle a nadie.
 export async function cronRecordatorioRecargo() {
     const hoy = new Date();
-    if (hoy.getDate() !== 10) return;
+    if (hoy.getDate() !== 10) return { skipped: true, motivo: 'no es dia 10' };
 
     await connectMongoDB();
 
@@ -18,23 +18,43 @@ export async function cronRecordatorioRecargo() {
 
     const recargosConfigurados = await Recargo.find({ montoDiez: { $gt: 0 } }).lean();
     const gimnasiosConRecargo = recargosConfigurados.map(r => r.gimnasioId);
-    if (!gimnasiosConRecargo.length) return;
+    if (!gimnasiosConRecargo.length) return { skipped: true, motivo: 'ningun gimnasio tiene recargo de dia 10 configurado' };
 
     const alumnos = await Alumno.find({ gimnasioId: { $in: gimnasiosConRecargo } }).select('+fcmTokens').lean();
 
+    const sinPagar: string[] = [];
+    const notificados: string[] = [];
+    const sinNotifsActivas: string[] = [];
+
     for (const alumno of alumnos) {
-        if (!alumno.fcmTokens?.length) continue;
         const pagoCorriente = estaAlDia({ pagos: alumno.pagos, exentoCuota: alumno.exentoCuota }, mesActual);
-        if (!pagoCorriente) {
-            await sendGymNotif(alumno.gimnasioId?.toString() ?? '', alumno.fcmTokens, {
-                title: '⏰ Último día sin recargo',
-                body: `Hoy es el último día para pagar tu cuota de ${mesActual} sin recargo.`,
-                url: '/mi-cuenta',
-            });
+        if (pagoCorriente) continue;
+        const nombreCompleto = `${alumno.apellido}, ${alumno.nombre}`;
+        sinPagar.push(nombreCompleto);
+        if (!alumno.fcmTokens?.length) {
+            sinNotifsActivas.push(nombreCompleto);
+            continue;
         }
+        await sendGymNotif(alumno.gimnasioId?.toString() ?? '', alumno.fcmTokens, {
+            title: '⏰ Último día sin recargo',
+            body: `Hoy es el último día para pagar tu cuota de ${mesActual} sin recargo.`,
+            url: '/mi-cuenta',
+        });
+        notificados.push(nombreCompleto);
     }
 
-    console.log('[Cron] recordatorio recargo procesado');
+    const resultado = {
+        mesActual,
+        gimnasiosConRecargo: gimnasiosConRecargo.length,
+        totalAlumnosRevisados: alumnos.length,
+        totalSinPagar: sinPagar.length,
+        notificados: notificados.length,
+        sinNotificacionesActivas: sinNotifsActivas.length,
+        listaNotificados: notificados,
+        listaSinNotifsActivas: sinNotifsActivas,
+    };
+    console.log('[Cron] recordatorio recargo procesado', resultado);
+    return resultado;
 }
 
 // Notifica alumnos que no pagaron el mes actual y estamos en los últimos días del mes
