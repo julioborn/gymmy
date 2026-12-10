@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/ausencias",
       "schedule": "0 9 * * 1"
+    },
+    {
+      "path": "/api/cron/recordatorio-recargo",
+      "schedule": "0 9 * * *"
     }
   ]
 }

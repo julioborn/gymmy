@@ -1,8 +1,41 @@
 import connectMongoDB from './mongodb';
 import Alumno from '@/models/Alumno';
+import Recargo from '@/models/Recargo';
 import { sendGymNotif, notifyOwners } from './notifications';
 import mongoose from 'mongoose';
 import { estaAlDia } from './pagos';
+
+// Notifica a quienes todavía no pagaron el mes en curso, el día 10 (último día sin
+// recargo) — solo para los gimnasios que tienen configurado un recargo por día 10
+// (montoDiez > 0); si un gym no usa ese recargo, no tiene sentido avisarle a nadie.
+export async function cronRecordatorioRecargo() {
+    const hoy = new Date();
+    if (hoy.getDate() !== 10) return;
+
+    await connectMongoDB();
+
+    const mesActual = hoy.toLocaleString('es-ES', { month: 'long' }).toLowerCase();
+
+    const recargosConfigurados = await Recargo.find({ montoDiez: { $gt: 0 } }).lean();
+    const gimnasiosConRecargo = recargosConfigurados.map(r => r.gimnasioId);
+    if (!gimnasiosConRecargo.length) return;
+
+    const alumnos = await Alumno.find({ gimnasioId: { $in: gimnasiosConRecargo } }).select('+fcmTokens').lean();
+
+    for (const alumno of alumnos) {
+        if (!alumno.fcmTokens?.length) continue;
+        const pagoCorriente = estaAlDia({ pagos: alumno.pagos, exentoCuota: alumno.exentoCuota }, mesActual);
+        if (!pagoCorriente) {
+            await sendGymNotif(alumno.gimnasioId?.toString() ?? '', alumno.fcmTokens, {
+                title: '⏰ Último día sin recargo',
+                body: `Hoy es el último día para pagar tu cuota de ${mesActual} sin recargo.`,
+                url: '/mi-cuenta',
+            });
+        }
+    }
+
+    console.log('[Cron] recordatorio recargo procesado');
+}
 
 // Notifica alumnos que no pagaron el mes actual y estamos en los últimos días del mes
 export async function cronVencimientoCuotas() {
