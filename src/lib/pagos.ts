@@ -1,22 +1,22 @@
-const TREINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
-
 /**
- * "Activo" = asistió en los últimos 30 días, o se registró hace menos de 30
- * días (recién llegado, todavía no tuvo chance de faltar tanto). Evita que
- * los conteos de "alumnos"/"pagaron"/"deben" incluyan a cualquiera que alguna
- * vez se registró, aunque haya dejado de venir hace años. El primer segmento
- * de 8 chars hex de un ObjectId de Mongo codifica su fecha de creación, así
- * que esto funciona tanto con el _id ya como ObjectId (server) como ya
- * convertido a string (cliente, tras pasar por JSON).
+ * "Activo" = tuvo al menos una asistencia marcada presente desde el 1° del
+ * mes en curso hasta ahora. Evita que los conteos de "alumnos"/"pagaron"/
+ * "deben" incluyan a cualquiera que alguna vez se registró, aunque haya
+ * dejado de venir hace meses o años — si no vino nada este mes, no cuenta
+ * como activo. `inicioMes`/`finMes` se reciben ya calculados por el caller
+ * para que cada contexto (server en UTC con offset ARG, cliente en hora
+ * local) use el límite de mes correcto.
  */
 export function esAlumnoActivo(
-    alumno: { _id: string | { toString(): string }; asistencia?: { presente?: boolean; fecha: string | Date }[] },
-    ahora: number = Date.now(),
+    alumno: { asistencia?: { presente?: boolean; fecha: string | Date }[] },
+    inicioMes: Date,
+    finMes: Date,
 ): boolean {
-    const idStr = String(alumno._id);
-    const creadoMs = parseInt(idStr.substring(0, 8), 16) * 1000;
-    if (ahora - creadoMs <= TREINTA_DIAS_MS) return true;
-    return (alumno.asistencia ?? []).some(s => s.presente && (ahora - new Date(s.fecha).getTime()) <= TREINTA_DIAS_MS);
+    return (alumno.asistencia ?? []).some(s => {
+        if (!s.presente) return false;
+        const f = new Date(s.fecha);
+        return f >= inicioMes && f <= finMes;
+    });
 }
 
 export type PagoLike = {

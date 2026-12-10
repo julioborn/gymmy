@@ -229,7 +229,11 @@ export default function ListaAlumnosPage() {
 
     // Para los contadores del header (badge total + "pagaron este mes"), no para la lista/busqueda:
     // un alumno que dejo de venir hace tiempo sigue siendo buscable, pero no cuenta como activo.
-    const alumnosActivos = alumnos.filter((a) => esAlumnoActivo(a));
+    const ahoraLocal = new Date();
+    const inicioMesLocal = new Date(ahoraLocal.getFullYear(), ahoraLocal.getMonth(), 1);
+    const alumnosActivos = alumnos.filter((a) => esAlumnoActivo(a, inicioMesLocal, ahoraLocal));
+    const alumnosQuePagaron = alumnosActivos.filter((a) => verificarPagoMesActual(a.pagos, a.exentoCuota));
+    const alumnosQueDeben = alumnosActivos.filter((a) => !verificarPagoMesActual(a.pagos, a.exentoCuota));
 
     const alumnosFiltrados = alumnos
         .filter((alumno) => {
@@ -357,6 +361,19 @@ export default function ListaAlumnosPage() {
         XLSX.writeFile(workbook, `Alumnos_${mesLabel.replace(' ', '_')}.xlsx`);
     };
 
+    const mostrarListaAlumnos = (titulo: string, lista: any[]) => {
+        const ordenados = [...lista].sort((a, b) => `${a.apellido}, ${a.nombre}`.localeCompare(`${b.apellido}, ${b.nombre}`, 'es'));
+        const itemsHtml = ordenados.length
+            ? `<div style="text-align:left;max-height:320px;overflow-y:auto;">${ordenados
+                  .map((a) => `<div style="padding:6px 4px;border-bottom:1px solid rgba(255,255,255,0.08);">${a.apellido}, ${a.nombre}</div>`)
+                  .join('')}</div>`
+            : `<p style="opacity:0.6;">Nadie en esta lista.</p>`;
+        Swal.fire({ ...swalBase, title: titulo, html: itemsHtml, confirmButtonText: 'Cerrar' });
+    };
+
+    const handleVerPagaron = () => mostrarListaAlumnos(`Pagaron (${alumnosQuePagaron.length})`, alumnosQuePagaron);
+    const handleVerDeben = () => mostrarListaAlumnos(`Deben (${alumnosQueDeben.length})`, alumnosQueDeben);
+
 
     // ── Hoy en el gimnasio ──────────────────────────────────────────────────
     type TurnSlot = 'mañana' | 'siesta' | 'tarde' | 'noche';
@@ -429,11 +446,11 @@ export default function ListaAlumnosPage() {
                     {!isLoading && (
                         <span className="ml-auto flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full shrink-0" style={{ background: SURFACE_2, border: `1px solid ${BORDER}`, color: TEXT_PRIMARY }}>
                             <Users size={14} />
-                            {alumnosActivos.length}
+                            {alumnos.length}
                         </span>
                     )}
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className={`grid gap-2.5 ${session?.user?.role === 'recepcion' ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <button
                         onClick={() => router.push('/alumnos/nuevo')}
                         className="flex items-center justify-center gap-2 px-4 py-4 rounded-2xl border text-sm font-bold transition-all duration-200 active:scale-[0.98] hover:brightness-125"
@@ -442,14 +459,6 @@ export default function ListaAlumnosPage() {
                         <UserPlus size={16} />
                         Registrar
                     </button>
-                    {session?.user?.role === 'recepcion' && (
-                        <div className="flex flex-col items-center justify-center gap-0.5 px-4 py-3 rounded-2xl border" style={{ background: `${acento}14`, borderColor: `${acento}38` }}>
-                            <span className="text-[10px] font-semibold uppercase tracking-wide capitalize" style={{ color: `${acento}B3` }}>{new Date().toLocaleDateString('es-AR', { month: 'long' })}</span>
-                            <span className="text-sm font-bold tabular-nums" style={{ color: acento }}>
-                                {alumnosActivos.filter(a => verificarPagoMesActual(a.pagos, a.exentoCuota)).length}/{alumnosActivos.length} alumnos
-                            </span>
-                        </div>
-                    )}
                     {!['profesor', 'recepcion'].includes(session?.user?.role ?? '') && (
                         <>
                             <button className="flex items-center justify-center gap-2 px-4 py-4 bg-amber-400/10 border border-amber-400/25 hover:bg-amber-400/15 hover:brightness-125 active:scale-[0.98] text-amber-300 text-sm font-bold rounded-2xl transition-all duration-200" onClick={handleConfiguracionTarifas}>
@@ -494,6 +503,31 @@ export default function ListaAlumnosPage() {
                     )}
                     */}
                 </div>
+
+                {!['profesor'].includes(session?.user?.role ?? '') && (
+                    <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+                        <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 rounded-2xl border" style={{ background: SURFACE_2, borderColor: BORDER }}>
+                            <span className="text-lg font-bold tabular-nums" style={{ color: TEXT_PRIMARY }}>{alumnos.length}</span>
+                            <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TEXT_MUTED }}>Total</span>
+                        </div>
+                        <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 rounded-2xl border" style={{ background: `${acento}14`, borderColor: `${acento}38` }}>
+                            <span className="text-lg font-bold tabular-nums" style={{ color: acento }}>{alumnosActivos.length}</span>
+                            <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: `${acento}B3` }}>Activos</span>
+                        </div>
+                        <button onClick={handleVerPagaron}
+                            className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 rounded-2xl border active:scale-[0.97] transition-transform"
+                            style={{ background: PAYMENT_BLUE_BG, borderColor: `${PAYMENT_BLUE}40` }}>
+                            <span className="text-lg font-bold tabular-nums" style={{ color: PAYMENT_BLUE }}>{alumnosQuePagaron.length}</span>
+                            <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: `${PAYMENT_BLUE}B3` }}>Pagaron</span>
+                        </button>
+                        <button onClick={handleVerDeben}
+                            className="flex flex-col items-center justify-center gap-0.5 px-2 py-2.5 rounded-2xl border active:scale-[0.97] transition-transform"
+                            style={{ background: `${DANGER}14`, borderColor: `${DANGER}40` }}>
+                            <span className="text-lg font-bold tabular-nums" style={{ color: DANGER }}>{alumnosQueDeben.length}</span>
+                            <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: `${DANGER}B3` }}>Deben</span>
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Hoy en el gimnasio */}

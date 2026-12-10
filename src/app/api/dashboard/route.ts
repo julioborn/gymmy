@@ -35,7 +35,7 @@ export async function GET() {
 
     // Evita que el total incluya a todo alumno que alguna vez se anotó,
     // aunque haya dejado de venir hace años (ver esAlumnoActivo en lib/pagos).
-    const alumnosActivos = alumnos.filter(a => esAlumnoActivo({ _id: String(a._id), asistencia: a.asistencia as any }));
+    const alumnosActivos = alumnos.filter(a => esAlumnoActivo({ asistencia: a.asistencia as any }, inicioMes, finMes));
 
     const totalAlumnos = alumnosActivos.length;
 
