@@ -495,12 +495,21 @@ export default function MiPerfilPage() {
         return new Date(y, m - 1, d);
     })();
     const planEjTotal = planEj ? (planEj.dias?.length || 0) * (planEj.totalSemanas || 1) : 0;
-    const planEjDone = planEjFechaInicio
-        ? alumno.asistencia.filter(a =>
-            a.actividad === 'Musculación' && a.presente && new Date(a.fecha) >= planEjFechaInicio
-          ).length
-        : 0;
-    const planEjComplete = planEj != null && planEjTotal > 0 && planEjDone >= planEjTotal;
+    const planEjAsistenciasOrdenadas = planEjFechaInicio
+        ? alumno.asistencia
+            .filter(a => a.actividad === 'Musculación' && a.presente && new Date(a.fecha) >= planEjFechaInicio)
+            .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
+        : [];
+    const planEjDone = planEjAsistenciasOrdenadas.length;
+    // El auto-checkin marca la asistencia al LLEGAR al gym, no al irse, asi que la
+    // sesion que completa el plan recien "cuenta" 3hs despues de marcada -- si no, el
+    // trofeo de "plan completado" aparece mientras la persona todavia esta entrenando.
+    const TRES_HORAS_MS = 3 * 60 * 60 * 1000;
+    const planEjUltimaAsistencia = planEjAsistenciasOrdenadas[planEjTotal - 1];
+    const planEjYaPasaronTresHoras = planEjUltimaAsistencia
+        ? (Date.now() - new Date(planEjUltimaAsistencia.fecha).getTime()) >= TRES_HORAS_MS
+        : false;
+    const planEjComplete = planEj != null && planEjTotal > 0 && planEjDone >= planEjTotal && planEjYaPasaronTresHoras;
 
     const calDays = getCalendarDays(calYear, calMonth);
 
