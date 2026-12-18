@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import ClientLayout from "@/components/ClientLayout";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import PwaUpdater from "@/components/PwaUpdater";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -49,6 +50,7 @@ export default function RootLayout({
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
 <body className="bg-[#0a0a0a] min-h-screen overscroll-none">
         <ErrorBoundary>
+          <PwaUpdater />
           <ClientLayout>{children}</ClientLayout>
         </ErrorBoundary>
       </body>
