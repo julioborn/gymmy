@@ -72,9 +72,14 @@ function verificarPagoMesActual(pagos: any[], exentoCuota?: boolean): boolean {
 }
 
 // Igual que verificarPagoMesActual pero para un año/mes elegido (no solo el mes en curso).
+// Si el mes elegido es el actual, se usa "ahora" como referencia (igual que el dashboard);
+// si no, se usa el mediodia del 15 ya que no hay un "ahora" dentro de un mes pasado/futuro.
+// Importa para los pagos especiales con rango fechaDesde/fechaHasta que no cubre el dia 15.
 function verificarPagoDeMes(pagos: any[], exentoCuota: boolean | undefined, year: number, month: number): boolean {
     const mesNombre = new Date(year, month, 1).toLocaleString('es-ES', { month: 'long' }).toLowerCase();
-    const fechaRef = new Date(year, month, 15, 12);
+    const ahora = new Date();
+    const esMesActual = year === ahora.getFullYear() && month === ahora.getMonth();
+    const fechaRef = esMesActual ? ahora : new Date(year, month, 15, 12);
     return estaAlDia({ pagos, exentoCuota }, mesNombre, fechaRef);
 }
 
