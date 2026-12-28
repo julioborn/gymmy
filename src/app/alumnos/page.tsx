@@ -99,6 +99,7 @@ export default function ListaAlumnosPage() {
     const [slotsExpanded, setSlotsExpanded] = useState<Record<string, boolean>>({ mañana: false, siesta: false, tarde: false, noche: false });
     const [dePasoResultados, setDePasoResultados] = useState<any[]>([]);
     const [buscandoDePaso, setBuscandoDePaso] = useState(false);
+    const [dePasoHoy, setDePasoHoy] = useState<any[]>([]);
     const [statsYear, setStatsYear] = useState<number>(new Date().getFullYear());
     const [statsMonth, setStatsMonth] = useState<number>(new Date().getMonth());
 
@@ -121,15 +122,27 @@ export default function ListaAlumnosPage() {
         }
     };
 
+    const fetchDePasoHoy = async () => {
+        try {
+            const response = await fetch('/api/alumnos-de-paso?hoy=1');
+            if (!response.ok) throw new Error('Error en la solicitud');
+            const data = await response.json();
+            setDePasoHoy(data.registros ?? []);
+        } catch {
+            // silenced
+        }
+    };
+
     useEffect(() => {
         fetchAlumnos();
+        fetchDePasoHoy();
         fetch('/api/gimnasio/tema')
             .then(r => r.ok ? r.json() : null)
             .then(d => { if (d?.temaAcento) setAcento(d.temaAcento); if (d?.temaAcento2) setAcento2(d.temaAcento2); })
             .catch(() => {});
     }, []);
 
-    usePaymentEvents(() => fetchAlumnos(true));
+    usePaymentEvents(() => { fetchAlumnos(true); fetchDePasoHoy(); });
 
     useEffect(() => {
         const q = busqueda.trim();
@@ -413,7 +426,7 @@ export default function ListaAlumnosPage() {
     const slotOf = (hour: number): TurnSlot =>
         hour < 12 ? 'mañana' : hour < 15 ? 'siesta' : hour < 20 ? 'tarde' : 'noche';
 
-    const hoyPorTurno: Record<TurnSlot, { nombre: string; apellido: string; actividad: string; hora: string; id: string; exentoCuota?: boolean; pagado?: boolean; pagosDelMes: { metodoPago: string; tarifa: number; fechaPago: string }[] }[]> = {
+    const hoyPorTurno: Record<TurnSlot, { nombre: string; apellido: string; actividad: string; hora: string; id: string; exentoCuota?: boolean; pagado?: boolean; pagosDelMes: { metodoPago: string; tarifa: number; fechaPago: string }[]; esDePaso?: boolean }[]> = {
         mañana: [], siesta: [], tarde: [], noche: [],
     };
     if (!isLoading) {
@@ -432,6 +445,17 @@ export default function ListaAlumnosPage() {
                     pagosDelMes: pagosDelMesHoy as any,
                 });
             }
+        }
+        for (const r of dePasoHoy) {
+            const { key, hour, hora } = getArgInfo(r.fecha);
+            if (key !== todayArgKey) continue;
+            hoyPorTurno[slotOf(hour)].push({
+                nombre: r.nombre, apellido: r.apellido,
+                actividad: r.actividad, hora, id: r._id,
+                exentoCuota: false, pagado: true,
+                pagosDelMes: [{ metodoPago: r.metodoPago, tarifa: r.monto, fechaPago: r.fecha }],
+                esDePaso: true,
+            });
         }
         for (const s of Object.keys(hoyPorTurno) as TurnSlot[]) {
             hoyPorTurno[s].sort((a, b) => a.hora.localeCompare(b.hora));
@@ -620,8 +644,8 @@ export default function ListaAlumnosPage() {
                                                 {hoyPorTurno[slot.key].map((a, i) => (
                                                     <div
                                                         key={i}
-                                                        onClick={() => router.push(`/alumnos/${a.id}/historial`)}
-                                                        className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 rounded-xl cursor-pointer active:scale-[0.99] transition-all duration-200"
+                                                        onClick={() => { if (!a.esDePaso) router.push(`/alumnos/${a.id}/historial`); }}
+                                                        className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 rounded-xl transition-all duration-200 ${a.esDePaso ? '' : 'cursor-pointer active:scale-[0.99]'}`}
                                                         style={{ background: 'transparent' }}
                                                         onMouseEnter={(e) => (e.currentTarget.style.background = SURFACE_HOVER)}
                                                         onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -639,6 +663,11 @@ export default function ListaAlumnosPage() {
                                                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${ACTIVIDAD_COLOR[a.actividad] ?? 'bg-white/[0.1] text-white/60'}`}>
                                                                 {a.actividad}
                                                             </span>
+                                                            {a.esDePaso && (
+                                                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0" style={{ background: `${acento2}26`, color: acento2 }}>
+                                                                    De paso
+                                                                </span>
+                                                            )}
                                                             {a.exentoCuota ? (
                                                                 <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: SURFACE, color: TEXT_MUTED }}>
                                                                     Exenta
