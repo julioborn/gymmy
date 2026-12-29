@@ -552,10 +552,10 @@ export default function HomePage() {
                 <div className="relative max-w-[1400px] mx-auto px-5 py-4 flex flex-col gap-3">
 
                     {/* ── MAIN GRID ──────────────────────────────────────── */}
-                    <div className="flex gap-4">
+                    <div className="flex flex-col lg:flex-row gap-4">
 
                         {/* LEFT: day selector + slot stats */}
-                        <BlurFade delay={0.06} className="flex flex-col gap-2.5 w-52 shrink-0 justify-between">
+                        <BlurFade delay={0.06} className="flex flex-col gap-2.5 w-full lg:w-52 lg:shrink-0 justify-between">
                             {/* Day pills */}
                             <div className="bg-white/[0.04] border border-white/[0.07] rounded-2xl p-2 flex flex-col gap-1">
                                 <p className="text-[10px] font-bold text-white/50 uppercase tracking-[0.16em] px-2 py-1">Semana</p>
@@ -677,7 +677,7 @@ export default function HomePage() {
                         </BlurFade>
 
                         {/* RIGHT: attendee table */}
-                        <BlurFade delay={0.1} className="flex-1 flex flex-col gap-0 min-w-0">
+                        <BlurFade delay={0.1} className="w-full lg:flex-1 flex flex-col gap-0 min-w-0">
                             <div className="h-full bg-white/[0.04] border border-white/[0.07] rounded-[1.5rem] overflow-hidden flex flex-col">
                                 {/* Table header: title + search + filter */}
                                 <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.06] flex-wrap">
@@ -938,32 +938,32 @@ export default function HomePage() {
                             </div>
                         </BlurFade>
 
-                        {/* RIGHT: quick actions — mismo ancho que la columna izquierda para que la tabla quede centrada */}
-                        <BlurFade delay={0.14} className="w-52 shrink-0">
-                            <div className="w-fit bg-white/[0.04] border border-white/[0.07] rounded-2xl p-2 flex flex-col items-start gap-2">
-                                <p className="text-[10px] font-bold text-white/50 uppercase tracking-[0.16em] px-2 py-1">Acciones</p>
+                        {/* RIGHT: quick actions — en desktop mismo ancho que la columna izquierda para que la tabla quede centrada; en mobile, grilla de 2 columnas */}
+                        <BlurFade delay={0.14} className="w-full lg:w-52 lg:shrink-0">
+                            <div className="lg:w-fit bg-white/[0.04] border border-white/[0.07] rounded-2xl p-2 grid grid-cols-2 lg:flex lg:flex-col items-stretch lg:items-start gap-2">
+                                <p className="col-span-2 lg:col-auto text-[10px] font-bold text-white/50 uppercase tracking-[0.16em] px-2 py-1">Acciones</p>
                                 <Link href="/alumnos"
-                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
+                                    className="w-full lg:w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
                                     <Users size={15} className="shrink-0" />
                                     Alumnos
                                 </Link>
                                 <Link href="/alumnos/nuevo"
-                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-orange-500 hover:bg-orange-400 active:bg-orange-600 text-white font-bold text-xs transition-all shadow-md shadow-orange-500/20">
+                                    className="w-full lg:w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-orange-500 hover:bg-orange-400 active:bg-orange-600 text-white font-bold text-xs transition-all shadow-md shadow-orange-500/20">
                                     <UserPlus size={15} className="shrink-0" />
                                     Nuevo
                                 </Link>
                                 <button onClick={handleAlumnoDePasoGlobal}
-                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
+                                    className="w-full lg:w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
                                     <UserPlus size={15} className="shrink-0" />
                                     De paso
                                 </button>
                                 <Link href="/caja"
-                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-orange-500 hover:bg-orange-400 active:bg-orange-600 text-white font-bold text-xs transition-all shadow-md shadow-orange-500/20">
+                                    className="w-full lg:w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-orange-500 hover:bg-orange-400 active:bg-orange-600 text-white font-bold text-xs transition-all shadow-md shadow-orange-500/20">
                                     <Wallet size={15} className="shrink-0" />
                                     Cierre de caja
                                 </Link>
                                 <Link href="/alumnos/estadisticas"
-                                    className="w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
+                                    className="w-full lg:w-32 flex items-center justify-start gap-1.5 px-3 py-3 rounded-2xl bg-lime-400 hover:bg-lime-300 active:bg-lime-500 text-black font-bold text-xs transition-all shadow-md shadow-lime-400/20">
                                     <TrendingUp size={15} className="shrink-0" />
                                     Estadísticas
                                 </Link>
