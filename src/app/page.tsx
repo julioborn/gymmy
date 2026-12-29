@@ -315,6 +315,7 @@ export default function HomePage() {
                     .map((p) => ({ metodoPago: p.metodoPago, monto: p.tarifa, fecha: String(p.fechaPago) }));
                 for (const a of (al.asistencia || [])) {
                     if (!a.presente) continue;
+                    if (a.actividad !== 'Musculación') continue; // TODO: por ahora no se muestra Intermitente en recepcion
                     const dArg = new Date(new Date(a.fecha).getTime() + ARG);
                     const k = `${dArg.getUTCFullYear()}-${String(dArg.getUTCMonth() + 1).padStart(2, '0')}-${String(dArg.getUTCDate()).padStart(2, '0')}`;
                     const dia = dias.find(d => d.key === k);
@@ -329,6 +330,7 @@ export default function HomePage() {
             }
             dias.forEach(d => d.alumnos.sort((a, b) => b.hora.localeCompare(a.hora)));
             for (const dp of (depasosData?.registros || [])) {
+                if (dp.actividad !== 'Musculación') continue; // TODO: por ahora no se muestra Intermitente en recepcion
                 const dArg = new Date(new Date(dp.fecha).getTime() + ARG);
                 const k = `${dArg.getUTCFullYear()}-${String(dArg.getUTCMonth() + 1).padStart(2, '0')}-${String(dArg.getUTCDate()).padStart(2, '0')}`;
                 const dia = dias.find(d => d.key === k);
